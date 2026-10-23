@@ -1,0 +1,327 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Voltslip Pro: refund exception ledger (offline)</title>
+<meta name="robots" content="noindex">
+<style>
+:root{--bg:#fbfaf8;--ink:#1c1a17;--mut:#6b665e;--line:#e4e0d8;--acc:#1f5c3d;--bad:#b3261e;--info:#5b6a7a;--card:#fff}
+*{box-sizing:border-box}body{margin:0;font:16px/1.55 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--ink)}
+main{max-width:920px;margin:0 auto;padding:32px 20px 80px}
+h1{font-size:26px;margin:0 0 6px}h2{font-size:19px;margin:28px 0 8px}.mut{color:var(--mut)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px;margin:12px 0}
+button{background:var(--acc);color:#fff;border:0;border-radius:8px;padding:9px 16px;font-size:14px;cursor:pointer;margin:2px 4px 2px 0}
+button:disabled{background:#9aa79f}.ghost{background:#fff;color:var(--acc);border:1px solid var(--acc)}
+input[type=file]{display:block;margin:6px 0 12px;font-size:14px}
+input[type=number]{padding:6px 9px;border:1px solid var(--line);border-radius:6px;font-size:14px;width:120px}
+label{font-size:14px;font-weight:600;display:block;margin-top:4px}
+table{border-collapse:collapse;width:100%;font-size:13px;margin:10px 0}
+th,td{border:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
+th{background:#f3f1ec}.sev-high{color:var(--bad);font-weight:700}.sev-info{color:var(--info);font-weight:700}
+.err{color:var(--bad);font-size:13px}.ok{color:var(--acc);font-weight:600}
+.badge{display:inline-block;background:#eaf3ee;color:#1f5c3d;border-radius:20px;padding:2px 10px;font-size:12px;font-weight:700;margin-left:8px}
+</style></head><body><main>
+<h1>Voltslip Pro <span class="badge">offline file</span></h1>
+<p class="mut">Your private copy. Everything runs in this file, on your computer. Saved runs and history live in this browser's local storage only. Nothing is uploaded anywhere.</p>
+<h2>1. Your exports</h2>
+<div class="card">
+<label>Refunds CSV (required)</label>
+<span class="mut" style="font-size:13px">columns: refund_ref, order_id, amount, occurred_at &middot; optional: currency, order_total, issued_by</span>
+<input type="file" id="fRefunds" accept=".csv,text/csv">
+<label>Approvals CSV (optional)</label>
+<span class="mut" style="font-size:13px">columns: order_id, approved_limit, approved_by, approved_at &middot; optional: approval_ref</span>
+<input type="file" id="fApprovals" accept=".csv,text/csv">
+<label>Support conversations CSV (optional)</label>
+<span class="mut" style="font-size:13px">columns: conversation_ref, order_id, channel, started_at &middot; optional: customer_ref</span>
+<input type="file" id="fConvs" accept=".csv,text/csv">
+<label>Approval threshold</label><input type="number" id="threshold" value="25.00" step="0.01" min="0"><br><br>
+<label>Duplicate window (days)</label><input type="number" id="windowDays" value="30" step="1" min="1">
+<p style="margin-top:14px"><button id="run" disabled>Run and save</button></p>
+</div>
+<h2>2. Exceptions</h2>
+<div class="card" id="results"><p class="mut">Nothing run yet.</p></div>
+<div class="card" id="exports" style="display:none">
+<button id="expCsv">Download register (CSV)</button><button id="expJson">Download register (JSON)</button>
+</div>
+<h2>Run history</h2>
+<div class="card" id="history"><p class="mut">No saved runs yet. Runs are stored in this browser only.</p></div>
+<p style="margin-top:10px"><button class="ghost" id="clearHist">Clear saved history</button></p>
+<p class="mut" style="font-size:13px;margin-top:24px">Voltslip Pro reads exported CSVs only. It connects to nothing, uploads nothing, and stores only in this browser. It does not give accounting or legal advice; it flags records for a person to review. Questions: fuseini.metadata@gmail.com</p>
+</main>
+<script>
+/* Voltslip engine - faithful browser port of the tested Python engine
+   (app/money.py, app/importers.py, app/rules.py from the Oct 13 build, 27/27 tests).
+   Deterministic: integer cents only, no floats, no network. */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.Voltslip = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  function MoneyError(msg) { this.name = 'MoneyError'; this.message = msg; }
+  function parseMoney(value) {
+    let s = String(value == null ? '' : value).trim();
+    if (s === '') throw new MoneyError('empty amount');
+    let neg = false;
+    if (s.startsWith('-')) { neg = true; s = s.slice(1).trim(); }
+    s = s.replace(/\$/g, '').replace(/,/g, '').trim();
+    if (!/^\d+(\.\d+)?$/.test(s)) throw new MoneyError('not a number: ' + JSON.stringify(String(value)));
+    const dot = s.indexOf('.');
+    if (dot >= 0 && s.length - dot - 1 > 2) throw new MoneyError('more than 2 decimal places: ' + JSON.stringify(String(value)));
+    const cents = Math.round(parseFloat(s) * 100);
+    return neg ? -cents : cents;
+  }
+  function fmtMoney(cents, currency) {
+    const sign = cents < 0 ? '-' : '';
+    return sign + (currency || 'USD') + ' ' + (Math.abs(cents) / 100).toFixed(2);
+  }
+  /* RFC4180 CSV reader -> array of row objects keyed by header */
+  function parseCsv(text) {
+    const rows = []; let field = '', row = [], inQ = false;
+    const pushF = () => { row.push(field); field = ''; };
+    const pushR = () => { pushF(); rows.push(row); row = []; };
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (inQ) {
+        if (ch === '"') { if (text[i + 1] === '"') { field += '"'; i++; } else inQ = false; }
+        else field += ch;
+      } else if (ch === '"') inQ = true;
+      else if (ch === ',') pushF();
+      else if (ch === '\n') pushR();
+      else if (ch === '\r') { /* skip */ }
+      else field += ch;
+    }
+    if (field !== '' || row.length) pushR();
+    if (!rows.length) throw new Error('empty file');
+    const headers = rows[0].map(h => (h || '').trim());
+    const out = [];
+    for (let r = 1; r < rows.length; r++) {
+      if (rows[r].length === 1 && rows[r][0] === '') continue;
+      const o = {};
+      headers.forEach((h, j) => { o[h] = rows[r][j] !== undefined ? rows[r][j] : ''; });
+      out.push(o);
+    }
+    return { headers, rows: out };
+  }
+  function need(headers, required) {
+    const missing = required.filter(c => headers.indexOf(c) < 0);
+    if (missing.length) throw new Error('missing required columns: ' + missing.join(', '));
+  }
+  function parseDt(value, field, rowno) {
+    const s = String(value == null ? '' : value).trim();
+    if (!s) throw new Error('row ' + rowno + ': ' + field + ' is required');
+    const d = new Date(s.replace(' ', 'T'));
+    if (isNaN(d.getTime())) throw new Error('row ' + rowno + ': ' + field + ' is not an ISO datetime: ' + JSON.stringify(s));
+    return d;
+  }
+  /* importers: return {rows, errors} mirroring the Python validation */
+  function importRefunds(text, tenantCurrency) {
+    const { headers, rows } = parseCsv(text);
+    need(headers, ['refund_ref', 'order_id', 'amount', 'occurred_at']);
+    const out = [], errors = [];
+    rows.forEach((r, k) => {
+      const i = k + 2;
+      try {
+        const ref = (r.refund_ref || '').trim(), oid = (r.order_id || '').trim();
+        if (!ref) throw new Error('row ' + i + ': refund_ref is required');
+        if (!oid) throw new Error('row ' + i + ': order_id is required');
+        let amount;
+        try { amount = parseMoney(r.amount); } catch (e) { throw new Error('row ' + i + ': ' + e.message); }
+        if (amount <= 0) throw new Error('row ' + i + ': amount must be positive');
+        const cur = (r.currency || '').trim().toUpperCase();
+        if (cur && cur !== tenantCurrency) throw new Error('row ' + i + ': currency ' + cur + ' does not match tenant currency ' + tenantCurrency);
+        const total = (r.order_total || '').trim();
+        let totalCents = null;
+        if (total) {
+          try { totalCents = parseMoney(total); } catch (e) { throw new Error('row ' + i + ': ' + e.message); }
+          if (totalCents <= 0) throw new Error('row ' + i + ': order_total must be positive');
+        }
+        const occurred = parseDt(r.occurred_at, 'occurred_at', i);
+        out.push({ refund_ref: ref, order_id: oid, amount_cents: amount, currency: cur || tenantCurrency,
+          order_total_cents: totalCents, issued_by: (r.issued_by || '').trim(), occurred_at: occurred.toISOString(), _dt: occurred });
+      } catch (e) { errors.push(e.message); }
+    });
+    return { rows: out, errors };
+  }
+  function importApprovals(text) {
+    const { headers, rows } = parseCsv(text);
+    need(headers, ['order_id', 'approved_limit', 'approved_by', 'approved_at']);
+    const out = [], errors = [];
+    rows.forEach((r, k) => {
+      const i = k + 2;
+      try {
+        const oid = (r.order_id || '').trim();
+        if (!oid) throw new Error('row ' + i + ': order_id is required');
+        let limit;
+        try { limit = parseMoney(r.approved_limit); } catch (e) { throw new Error('row ' + i + ': ' + e.message); }
+        if (limit <= 0) throw new Error('row ' + i + ': approved_limit must be positive');
+        const at = parseDt(r.approved_at, 'approved_at', i);
+        out.push({ approval_ref: (r.approval_ref || '').trim(), order_id: oid, approved_limit_cents: limit,
+          approved_by: (r.approved_by || '').trim(), approved_at: at.toISOString(), _dt: at });
+      } catch (e) { errors.push(e.message); }
+    });
+    return { rows: out, errors };
+  }
+  function importConversations(text) {
+    const { headers, rows } = parseCsv(text);
+    need(headers, ['conversation_ref', 'order_id', 'channel', 'started_at']);
+    const out = [], errors = [];
+    rows.forEach((r, k) => {
+      const i = k + 2;
+      try {
+        const ref = (r.conversation_ref || '').trim();
+        if (!ref) throw new Error('row ' + i + ': conversation_ref is required');
+        parseDt(r.started_at, 'started_at', i);
+        out.push({ conversation_ref: ref, order_id: (r.order_id || '').trim(),
+          customer_ref: (r.customer_ref || '').trim(), channel: (r.channel || '').trim() });
+      } catch (e) { errors.push(e.message); }
+    });
+    return { rows: out, errors };
+  }
+  const RULE_META = {
+    DUPLICATE_REFUND: { label: 'Duplicate refund', severity: 'high' },
+    OVER_APPROVED_LIMIT: { label: 'Over approved limit', severity: 'high' },
+    MISSING_APPROVAL: { label: 'Missing approval', severity: 'high' },
+    OVER_ORDER_TOTAL: { label: 'Refunds exceed order total', severity: 'high' },
+    UNMATCHED_CONVERSATION: { label: 'No support conversation on record', severity: 'info' },
+  };
+  function evaluate(refunds, approvals, convByOrder, settings) {
+    const out = [];
+    const apprByOrder = {};
+    approvals.forEach(a => { (apprByOrder[a.order_id] = apprByOrder[a.order_id] || []).push(a); });
+    Object.keys(apprByOrder).forEach(oid => apprByOrder[oid].sort((a, b) => a._dt - b._dt));
+    const byOrder = {};
+    refunds.forEach(r => { (byOrder[r.order_id] = byOrder[r.order_id] || []).push(r); });
+    const threshold = settings.approval_threshold_cents;
+    const windowMs = settings.duplicate_window_days * 86400000;
+    const mk = (rule, oid, refundRefs, convRefs, apprRefs, amountCents, currency, details) => ({
+      rule_code: rule, label: RULE_META[rule].label, severity: RULE_META[rule].severity,
+      order_id: oid, refund_refs: refundRefs.slice().sort(), conversation_refs: convRefs.slice().sort(),
+      approval_refs: apprRefs.slice().sort(), amount_cents: amountCents, currency, details,
+    });
+    Object.keys(byOrder).forEach(oid => {
+      const rows = byOrder[oid].slice().sort((a, b) => (a._dt - b._dt) || a.refund_ref.localeCompare(b.refund_ref));
+      const convs = convByOrder[oid] || [];
+      const currency = rows[0].currency;
+      // DUPLICATE_REFUND: greedy time clusters within window
+      let cluster = [rows[0]]; const clusters = [];
+      for (let k = 1; k < rows.length; k++) {
+        if (rows[k]._dt - cluster[0]._dt <= windowMs) cluster.push(rows[k]);
+        else { clusters.push(cluster); cluster = [rows[k]]; }
+      }
+      clusters.push(cluster);
+      clusters.forEach(cl => {
+        if (cl.length >= 2) {
+          out.push(mk('DUPLICATE_REFUND', oid, cl.map(r => r.refund_ref), convs, [],
+            cl.reduce((s, r) => s + r.amount_cents, 0), currency,
+            { refund_count: cl.length, first_at: cl[0].occurred_at, last_at: cl[cl.length - 1].occurred_at,
+              window_days: settings.duplicate_window_days }));
+        }
+      });
+      // per-refund approval rules
+      const apprs = apprByOrder[oid] || [];
+      rows.forEach(r => {
+        const prior = apprs.filter(a => a._dt <= r._dt);
+        const later = apprs.filter(a => a._dt > r._dt);
+        if (prior.length) {
+          const latest = prior[prior.length - 1];
+          if (r.amount_cents > latest.approved_limit_cents) {
+            const aref = latest.approval_ref || ('approval@' + latest.approved_at);
+            out.push(mk('OVER_APPROVED_LIMIT', oid, [r.refund_ref], convs, [aref], r.amount_cents, currency,
+              { refund_amount_cents: r.amount_cents, approved_limit_cents: latest.approved_limit_cents,
+                excess_cents: r.amount_cents - latest.approved_limit_cents,
+                approved_by: latest.approved_by, approved_at: latest.approved_at }));
+          }
+        } else if (r.amount_cents >= threshold) {
+          const detail = { refund_amount_cents: r.amount_cents, approval_threshold_cents: threshold, issued_by: r.issued_by };
+          const apprRefs = [];
+          if (later.length) {
+            const nxt = later[0];
+            apprRefs.push(nxt.approval_ref || ('approval@' + nxt.approved_at));
+            detail.later_approval_at = nxt.approved_at;
+            detail.note = 'An approval exists but was recorded after the refund.';
+          }
+          out.push(mk('MISSING_APPROVAL', oid, [r.refund_ref], convs, apprRefs, r.amount_cents, currency, detail));
+        }
+      });
+      // OVER_ORDER_TOTAL
+      const totals = rows.filter(r => r.order_total_cents).map(r => r.order_total_cents);
+      if (totals.length) {
+        const orderTotal = Math.max.apply(null, totals);
+        const refunded = rows.reduce((s, r) => s + r.amount_cents, 0);
+        if (refunded > orderTotal) {
+          out.push(mk('OVER_ORDER_TOTAL', oid, rows.map(r => r.refund_ref), convs, [], refunded - orderTotal, currency,
+            { order_total_cents: orderTotal, refunded_cents: refunded, excess_cents: refunded - orderTotal }));
+        }
+      }
+      // UNMATCHED_CONVERSATION
+      if (oid && !convs.length) {
+        rows.forEach(r => {
+          out.push(mk('UNMATCHED_CONVERSATION', oid, [r.refund_ref], [], [], r.amount_cents, currency,
+            { note: 'No support conversation references this order.' }));
+        });
+      }
+    });
+    return out;
+  }
+  return { parseMoney, MoneyError, fmtMoney, parseCsv, importRefunds, importApprovals, importConversations, evaluate, RULE_META };
+});
+(function(){
+const $=id=>document.getElementById(id);
+const LS_RUNS='voltslip.runs.v1';
+let lastOut=null,lastMeta=null;
+function readFile(input){return new Promise((res,rej)=>{const f=input.files[0];if(!f){res(null);return;}const r=new FileReader();r.onload=()=>res(r.result);r.onerror=rej;r.readAsText(f);});}
+function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
+$('fRefunds').addEventListener('change',()=>{$('run').disabled=!$('fRefunds').files.length;});
+function loadRuns(){try{return JSON.parse(localStorage.getItem(LS_RUNS)||'[]');}catch(e){return[];}}
+function saveRuns(r){localStorage.setItem(LS_RUNS,JSON.stringify(r));}
+function renderHistory(){
+  const runs=loadRuns();const el=$('history');
+  if(!runs.length){el.innerHTML='<p class="mut">No saved runs yet. Runs are stored in this browser only.</p>';return;}
+  let h='<table><tr><th>When</th><th>Refunds</th><th>Exceptions</th><th>By rule</th><th></th></tr>';
+  runs.slice().reverse().forEach((r,i)=>{
+    const by={};r.out.forEach(e=>{by[e.rule_code]=(by[e.rule_code]||0)+1;});
+    h+='<tr><td>'+esc(r.when)+'</td><td>'+r.meta.refunds+'</td><td><b>'+r.out.length+'</b></td><td style="font-size:12px">'+Object.keys(by).map(k=>esc(Voltslip.RULE_META[k].label)+' &times;'+by[k]).join('<br>')+'</td><td><button class="ghost" data-idx="'+(runs.length-1-i)+'" onclick="window._vsLoad(this.dataset.idx)">view</button></td></tr>';
+  });
+  el.innerHTML=h+'</table>';
+}
+window._vsLoad=function(i){const r=loadRuns()[i];if(r){render(r.out,r.meta.errors||[]);lastOut=r.out;lastMeta=r.meta;$('exports').style.display='block';}};
+function render(out,errs){
+  const el=$('results');let h='';
+  if(errs&&errs.length){h+='<p class="err">'+errs.length+' row(s) skipped:</p><ul class="err">'+errs.slice(0,20).map(e=>'<li>'+esc(e)+'</li>').join('')+'</ul>';}
+  if(out.length){
+    h+='<p><b>'+out.length+' exception(s).</b></p><table><tr><th>Rule</th><th>Order</th><th>Refunds</th><th>Amount</th><th>Details</th></tr>';
+    out.forEach(e=>{const det=Object.keys(e.details).map(k=>esc(k)+': '+esc(e.details[k])).join('<br>');
+      h+='<tr><td class="sev-'+e.severity+'">'+esc(e.label)+'</td><td>'+esc(e.order_id)+'</td><td>'+e.refund_refs.map(esc).join(', ')+'</td><td>'+esc(Voltslip.fmtMoney(e.amount_cents,e.currency))+'</td><td style="font-size:12px">'+det+'</td></tr>';});
+    h+='</table>';
+  } else h+='<p class="ok">No exceptions. Every refund matches the rules as configured.</p>';
+  h+='<p class="mut" style="font-size:13px">This register flags records for review. It does not determine that any refund was wrong.</p>';
+  el.innerHTML=h;
+}
+$('run').addEventListener('click',async()=>{
+  const rf=await readFile($('fRefunds')),ap=await readFile($('fApprovals')),cv=await readFile($('fConvs'));
+  try{
+    const threshold=Math.round(parseFloat($('threshold').value||'25')*100);
+    const windowDays=parseInt($('windowDays').value||'30',10);
+    const R=Voltslip.importRefunds(rf,'USD');
+    const A=ap?Voltslip.importApprovals(ap):{rows:[],errors:[]};
+    const C=cv?Voltslip.importConversations(cv):{rows:[],errors:[]};
+    const convByOrder={};C.rows.forEach(c=>{(convByOrder[c.order_id]=convByOrder[c.order_id]||[]).push(c.conversation_ref);});
+    const out=Voltslip.evaluate(R.rows,A.rows,convByOrder,{approval_threshold_cents:threshold,duplicate_window_days:windowDays});
+    const errs=[].concat(R.errors.map(e=>'refunds.csv: '+e),A.errors.map(e=>'approvals.csv: '+e),C.errors.map(e=>'conversations.csv: '+e));
+    const meta={refunds:R.rows.length,approvals:A.rows.length,conversations:C.rows.length,threshold_cents:threshold,window_days:windowDays,errors:errs};
+    const runs=loadRuns();runs.push({when:new Date().toISOString(),meta,out});saveRuns(runs);
+    lastOut=out;lastMeta=meta;render(out,errs);renderHistory();$('exports').style.display='block';
+  }catch(e){$('results').innerHTML='<p class="err">'+esc(e.message)+'</p>';}
+});
+function dl(name,text,mime){const b=new Blob([text],{type:mime});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;a.click();URL.revokeObjectURL(a.href);}
+$('expCsv').addEventListener('click',()=>{
+  if(!lastOut)return;
+  const rows=[['rule','order_id','refund_refs','conversation_refs','approval_refs','amount','currency','details']];
+  lastOut.forEach(e=>rows.push([e.label,e.order_id,e.refund_refs.join(' '),e.conversation_refs.join(' '),e.approval_refs.join(' '),Voltslip.fmtMoney(e.amount_cents,e.currency),e.currency,JSON.stringify(e.details)]));
+  const csv=rows.map(r=>r.map(c=>'"'+String(c).replace(/"/g,'""')+'"').join(',')).join('\n');
+  dl('voltslip-register-'+new Date().toISOString().slice(0,10)+'.csv',csv,'text/csv');
+});
+$('expJson').addEventListener('click',()=>{
+  if(!lastOut)return;
+  dl('voltslip-register-'+new Date().toISOString().slice(0,10)+'.json',JSON.stringify({generated_at:new Date().toISOString(),meta:lastMeta,exceptions:lastOut},null,2),'application/json');
+});
+$('clearHist').addEventListener('click',()=>{localStorage.removeItem(LS_RUNS);renderHistory();});
+renderHistory();
+})();
+</script></body></html>

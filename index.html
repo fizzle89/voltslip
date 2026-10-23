@@ -1,0 +1,111 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Voltslip: refund exception ledger for Shopify stores</title>
+<meta name="description" content="Read your exported Shopify refund, approval and support-conversation CSVs and flag refund exceptions: duplicates, missing approvals, refunds over the approved limit or over the order total, and refunds with no conversation on record. Runs in your browser; files never leave your device.">
+<style>
+:root{--bg:#fbfaf8;--ink:#1c1a17;--mut:#6b665e;--line:#e4e0d8;--acc:#1f5c3d;--bad:#b3261e;--info:#5b6a7a;--card:#fff}
+*{box-sizing:border-box}body{margin:0;font:16px/1.55 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--ink)}
+main{max-width:880px;margin:0 auto;padding:40px 20px 80px}
+h1{font-size:30px;line-height:1.2;margin:0 0 10px}h2{font-size:20px;margin:36px 0 10px}p{margin:8px 0}.mut{color:var(--mut)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px;margin:14px 0}
+button,.btn{background:var(--acc);color:#fff;border:0;border-radius:8px;padding:10px 18px;font-size:15px;cursor:pointer;text-decoration:none;display:inline-block}
+button:disabled{background:#9aa79f;cursor:default}.ghost{background:#fff;color:var(--acc);border:1px solid var(--acc)}
+input[type=file]{display:block;margin:6px 0 14px;font-size:14px}
+input[type=text],input[type=number]{padding:7px 9px;border:1px solid var(--line);border-radius:6px;font-size:14px;width:130px}
+label{font-size:14px;font-weight:600;display:block;margin-top:4px}
+table{border-collapse:collapse;width:100%;font-size:14px;margin:10px 0}
+th,td{border:1px solid var(--line);padding:7px 9px;text-align:left;vertical-align:top}
+th{background:#f3f1ec}.sev-high{color:var(--bad);font-weight:700}.sev-info{color:var(--info);font-weight:700}
+.err{color:var(--bad);font-size:13px}.ok{color:var(--acc);font-weight:600}
+.pro{background:#14352a;color:#eaf3ee;border-radius:10px;padding:22px;margin-top:30px}
+.pro h2{color:#fff;margin-top:0}.pro .btn{background:#fff;color:#14352a}
+code{background:#f3f1ec;padding:1px 5px;border-radius:4px;font-size:13px}
+ul{padding-left:20px}li{margin:4px 0}
+</style></head><body><main>
+<h1>Voltslip: refund exception ledger for Shopify stores</h1>
+<p class="mut">Upload the CSV exports you already have - refunds, manager approvals, and support conversations - and Voltslip flags the refunds that need a second look: duplicates on the same order, refunds with no approval, refunds over the approved limit or over the order total, and refunds with no conversation on record.</p>
+<div class="card">
+<p><b>What it does:</b> reads CSV files you export yourself, applies five deterministic rules, and shows an exception register you can review line by line.</p>
+<p><b>What it does not do:</b> connect to Shopify or any other service, upload your files anywhere, block refunds, or judge whether a refund was right or wrong. A person makes that call. Everything runs in this browser tab; close it and nothing is kept.</p>
+</div>
+<h2>1. Your exports</h2>
+<div class="card">
+<label>Refunds CSV (required)</label>
+<span class="mut" style="font-size:13px">columns: refund_ref, order_id, amount, occurred_at &middot; optional: currency, order_total, issued_by</span>
+<input type="file" id="fRefunds" accept=".csv,text/csv">
+<label>Approvals CSV (optional)</label>
+<span class="mut" style="font-size:13px">columns: order_id, approved_limit, approved_by, approved_at &middot; optional: approval_ref</span>
+<input type="file" id="fApprovals" accept=".csv,text/csv">
+<label>Support conversations CSV (optional)</label>
+<span class="mut" style="font-size:13px">columns: conversation_ref, order_id, channel, started_at &middot; optional: customer_ref</span>
+<input type="file" id="fConvs" accept=".csv,text/csv">
+<label>Approval threshold</label>
+<input type="number" id="threshold" value="25.00" step="0.01" min="0"> <span class="mut" style="font-size:13px">refunds at or above this amount need a prior approval</span><br><br>
+<label>Duplicate window (days)</label>
+<input type="number" id="windowDays" value="30" step="1" min="1">
+<p style="margin-top:16px"><button id="run" disabled>Run the rules</button>
+<button class="ghost" id="sample">Try with sample data</button></p>
+<p class="mut" style="font-size:13px">Sample files: <a href="samples/refunds.csv" download>refunds.csv</a> &middot; <a href="samples/approvals.csv" download>approvals.csv</a> &middot; <a href="samples/conversations.csv" download>conversations.csv</a></p>
+</div>
+<h2>2. Exceptions</h2>
+<div class="card" id="results"><p class="mut">Nothing run yet. Load a refunds CSV and run the rules.</p></div>
+<div class="pro">
+<h2>Voltslip Pro &middot; $49 one-time</h2>
+<p>The free page above forgets everything when you close the tab. Pro is a single offline HTML file you keep on your own computer. It adds:</p>
+<ul>
+<li>Saved runs - open the file any time and your last run is still there, stored in your browser only</li>
+<li>Run history - compare this week's exceptions to last week's</li>
+<li>One-click export of the exception register to CSV and JSON for your records or your accountant</li>
+</ul>
+<p>Same engine, same honesty: it reads your CSVs, connects to nothing, and flags exceptions for a person to review.</p>
+<p><a class="btn" href="https://buy.polar.sh/polar_cl_3YxeqPsC0qjblClw6ZLFwMPl7HDEhBmmmMSrY2qSyw8">Buy Voltslip Pro - $49</a></p>
+<p style="font-size:13px;color:#bcd4c8">One-time purchase. After checkout you get a private download link. Questions: fuseini.metadata@gmail.com</p>
+</div>
+<p class="mut" style="font-size:13px;margin-top:30px">Voltslip reads exported CSVs only. It connects to nothing, uploads nothing, and stores nothing on any server. It does not give accounting or legal advice; it flags records for a person to review.</p>
+</main>
+<script src="engine.js"></script>
+<script>
+(function(){
+const $ = id => document.getElementById(id);
+let files = {};
+function readFile(input){ return new Promise((res,rej)=>{ const f=input.files[0]; if(!f){res(null);return;} const r=new FileReader(); r.onload=()=>res(r.result); r.onerror=rej; r.readAsText(f); }); }
+$('fRefunds').addEventListener('change',()=>{$('run').disabled = !$('fRefunds').files.length;});
+function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
+function run(rf, ap, cv){
+  const cur='USD';
+  const threshold=Math.round(parseFloat($('threshold').value||'25')*100);
+  const windowDays=parseInt($('windowDays').value||'30',10);
+  const R=Voltslip.importRefunds(rf,cur);
+  const A=ap?Voltslip.importApprovals(ap):{rows:[],errors:[]};
+  const C=cv?Voltslip.importConversations(cv):{rows:[],errors:[]};
+  const convByOrder={}; C.rows.forEach(c=>{(convByOrder[c.order_id]=convByOrder[c.order_id]||[]).push(c.conversation_ref);});
+  const out=Voltslip.evaluate(R.rows,A.rows,convByOrder,{approval_threshold_cents:threshold,duplicate_window_days:windowDays});
+  render(out, R, A, C);
+}
+function render(out,R,A,C){
+  const el=$('results');
+  let h='';
+  const allErr=[].concat(R.errors.map(e=>'refunds.csv: '+e),A.errors.map(e=>'approvals.csv: '+e),C.errors.map(e=>'conversations.csv: '+e));
+  if(allErr.length){h+='<p class="err">'+allErr.length+' row(s) skipped:</p><ul class="err">'+allErr.slice(0,20).map(e=>'<li>'+esc(e)+'</li>').join('')+'</ul>';}
+  h+='<p>'+R.rows.length+' refunds, '+A.rows.length+' approvals, '+C.rows.length+' conversations read. <b>'+out.length+' exception(s) found.</b></p>';
+  if(out.length){
+    h+='<table><tr><th>Rule</th><th>Order</th><th>Refunds</th><th>Amount</th><th>Details</th></tr>';
+    out.forEach(e=>{
+      const det=Object.keys(e.details).map(k=>esc(k)+': '+esc(e.details[k])).join('<br>');
+      h+='<tr><td class="sev-'+e.severity+'">'+esc(e.label)+'</td><td>'+esc(e.order_id)+'</td><td>'+e.refund_refs.map(esc).join(', ')+'</td><td>'+esc(Voltslip.fmtMoney(e.amount_cents,e.currency))+'</td><td style="font-size:13px">'+det+'</td></tr>';
+    });
+    h+='</table>';
+  } else h+='<p class="ok">No exceptions. Every refund matches the rules as configured.</p>';
+  h+='<p class="mut" style="font-size:13px">This register flags records for review. It does not determine that any refund was wrong.</p>';
+  el.innerHTML=h;
+}
+$('run').addEventListener('click', async ()=>{
+  const rf=await readFile($('fRefunds')), ap=await readFile($('fApprovals')), cv=await readFile($('fConvs'));
+  try{run(rf,ap,cv);}catch(e){$('results').innerHTML='<p class="err">'+esc(e.message)+'</p>';}
+});
+$('sample').addEventListener('click', async ()=>{
+  const get=u=>fetch(u).then(r=>r.text());
+  try{run(await get('samples/refunds.csv'),await get('samples/approvals.csv'),await get('samples/conversations.csv'));}
+  catch(e){$('results').innerHTML='<p class="err">Sample load failed: '+esc(e.message)+'</p>';}
+});
+})();
+</script></body></html>

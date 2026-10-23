@@ -1,0 +1,7 @@
+approval_ref,order_id,approved_limit,approved_by,approved_at
+AP-301,SO-2001,50.00,lead.jones,2026-09-02T13:58:00Z
+AP-302,SO-2002,70.00,lead.jones,2026-09-03T08:50:00Z
+AP-303,SO-2005,25.00,lead.jones,2026-09-08T10:10:00Z
+AP-304,SO-2006,120.00,lead.jones,2026-09-09T16:05:00Z
+AP-305,SO-2007,44.00,lead.jones,2026-09-12T08:55:00Z
+AP-306,SO-2009,61.50,agent.maya,2026-09-15T16:58:00Z

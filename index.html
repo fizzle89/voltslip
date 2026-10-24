@@ -1,75 +1,174 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Voltslip: refund exception ledger for Shopify stores</title>
 <meta name="description" content="Read your exported Shopify refund, approval and support-conversation CSVs and flag refund exceptions: duplicates, missing approvals, refunds over the approved limit or over the order total, and refunds with no conversation on record. Runs in your browser; files never leave your device.">
+<script>(function(){try{var t=localStorage.getItem('vs-theme');if(!t)t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.dataset.theme=t;}catch(e){}})()</script>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#fbfaf8;--ink:#1c1a17;--mut:#6b665e;--line:#e4e0d8;--acc:#1f5c3d;--bad:#b3261e;--info:#5b6a7a;--card:#fff}
-*{box-sizing:border-box}body{margin:0;font:16px/1.55 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--ink)}
-main{max-width:880px;margin:0 auto;padding:40px 20px 80px}
-h1{font-size:30px;line-height:1.2;margin:0 0 10px}h2{font-size:20px;margin:36px 0 10px}p{margin:8px 0}.mut{color:var(--mut)}
-.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px;margin:14px 0}
-button,.btn{background:var(--acc);color:#fff;border:0;border-radius:8px;padding:10px 18px;font-size:15px;cursor:pointer;text-decoration:none;display:inline-block}
-button:disabled{background:#9aa79f;cursor:default}.ghost{background:#fff;color:var(--acc);border:1px solid var(--acc)}
-input[type=file]{display:block;margin:6px 0 14px;font-size:14px}
-input[type=text],input[type=number]{padding:7px 9px;border:1px solid var(--line);border-radius:6px;font-size:14px;width:130px}
-label{font-size:14px;font-weight:600;display:block;margin-top:4px}
-table{border-collapse:collapse;width:100%;font-size:14px;margin:10px 0}
-th,td{border:1px solid var(--line);padding:7px 9px;text-align:left;vertical-align:top}
-th{background:#f3f1ec}.sev-high{color:var(--bad);font-weight:700}.sev-info{color:var(--info);font-weight:700}
-.err{color:var(--bad);font-size:13px}.ok{color:var(--acc);font-weight:600}
-.pro{background:#14352a;color:#eaf3ee;border-radius:10px;padding:22px;margin-top:30px}
-.pro h2{color:#fff;margin-top:0}.pro .btn{background:#fff;color:#14352a}
-code{background:#f3f1ec;padding:1px 5px;border-radius:4px;font-size:13px}
+:root{
+--bg:#f6f7f9;--card:#ffffff;--ink:#191d24;--mut:#5d6673;--line:#e3e6eb;--line2:#cfd5de;
+--acc:#4f46e5;--acc-ink:#fff;--acc-soft:#eceefb;
+--high:#c2272f;--high-bg:#fdeeee;--warn:#a16207;--info:#54627a;--info-bg:#eef1f6;
+--ok:#1f5c3d;--ok-bg:#e6f1ea;--bad:#c2272f;--bad-bg:#fdeeee;
+--band:#0d0f16;--band-ink:#eef0f6;--band-mut:#9aa3b5;
+--mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+--sans:"Inter",-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+}
+[data-theme="dark"]{
+--bg:#0a0b0e;--card:#13151b;--ink:#f2f4f8;--mut:#97a0ad;--line:#23262f;--line2:#30343f;
+--acc:#7c83f0;--acc-ink:#0e1018;--acc-soft:#1e2135;
+--high:#f0858c;--high-bg:#3a1d20;--warn:#e0b45f;--info:#9aa7bd;--info-bg:#1d212a;
+--ok:#8fcfa5;--ok-bg:#1a2f20;--bad:#f0858c;--bad-bg:#3a1d20;
+--band:#07080b;--band-ink:#eef0f6;--band-mut:#8b94a6;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;font:15px/1.55 var(--sans);background:var(--bg);color:var(--ink);transition:background .15s ease,color .15s ease}
+::selection{background:var(--acc);color:var(--acc-ink)}
+.topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;max-width:1040px;margin:0 auto;padding:16px 20px}
+.brand{display:flex;align-items:baseline;gap:10px;text-decoration:none;color:var(--ink)}
+.brand .mark{font:700 20px/1 var(--sans);letter-spacing:-.02em}
+.brand .mark i{font-style:normal;color:var(--acc)}
+.brand .tag{font:600 11px/1 var(--sans);letter-spacing:.14em;text-transform:uppercase;color:var(--mut)}
+#themeBtn{background:none;border:1px solid var(--line2);color:var(--ink);border-radius:20px;padding:7px 14px;font:600 12px/1 var(--sans);letter-spacing:.08em;text-transform:uppercase;cursor:pointer;display:inline-flex;align-items:center;gap:7px}
+#themeBtn:hover{border-color:var(--acc);color:var(--acc)}
+#themeBtn svg{width:13px;height:13px;fill:currentColor}
+main{max-width:920px;margin:0 auto;padding:8px 20px 90px}
+.eyebrow{font:600 12px/1.4 var(--sans);letter-spacing:.16em;text-transform:uppercase;color:var(--acc);margin:34px 0 10px}
+h1{font:700 40px/1.12 var(--sans);letter-spacing:-.025em;margin:0 0 14px;max-width:680px}
+.lede{font-size:16px;color:var(--mut);max-width:660px;margin:0 0 26px}
+h2{font:700 22px/1.2 var(--sans);letter-spacing:-.015em;margin:44px 0 6px}
+h2 .snum{display:inline-flex;align-items:center;justify-content:center;min-width:30px;height:30px;border-radius:8px;background:var(--acc-soft);color:var(--acc);font:600 15px/1 var(--mono);margin-right:10px;vertical-align:2px}
+p{margin:8px 0}.mut{color:var(--mut)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px 22px;margin:14px 0}
+.card.truth{border-left:4px solid var(--acc)}
+button,.btn{background:var(--acc);color:var(--acc-ink);border:0;border-radius:9px;padding:11px 20px;font:600 14px/1 var(--sans);cursor:pointer;text-decoration:none;display:inline-block;transition:transform .12s ease,box-shadow .12s ease}
+button:hover,.btn:hover{transform:translateY(-1px);box-shadow:0 3px 12px rgba(0,0,0,.16)}
+button:disabled{background:var(--line2);color:var(--mut);cursor:default;transform:none;box-shadow:none}
+.ghost{background:transparent;color:var(--acc);border:1.5px solid var(--acc)}
+.ghost:hover{box-shadow:none;background:var(--acc-soft)}
+button:focus-visible,.btn:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+input[type=file]{display:block;margin:8px 0 16px;font:13px var(--sans);color:var(--mut);width:100%;padding:14px;border:1.5px dashed var(--line2);border-radius:10px;background:var(--bg)}
+input[type=file]::file-selector-button{background:var(--acc-soft);color:var(--acc);border:0;border-radius:7px;padding:8px 14px;font:600 13px var(--sans);margin-right:12px;cursor:pointer}
+input[type=number]{padding:8px 10px;border:1px solid var(--line2);border-radius:8px;font:14px var(--mono);width:130px;background:var(--card);color:var(--ink)}
+input[type=number]:focus{outline:2px solid var(--acc);outline-offset:1px;border-color:var(--acc)}
+label{font-size:14px;font-weight:600;display:block;margin-top:6px}
+.colnote{font:12px var(--mono);color:var(--mut);display:block;margin:3px 0 0}
+.rules{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:14px 0}
+.rule{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-size:13px}
+.rule b{display:flex;align-items:center;gap:7px;font-size:13px;margin-bottom:4px}
+.rule .dot{flex:none}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%}
+.dot-high{background:var(--high)}.dot-info{background:var(--info)}.dot-warn{background:var(--warn)}
+.tscroll{overflow-x:auto;margin:8px -4px;padding:0 4px}
+table{border-collapse:collapse;width:100%;font-size:13px;margin:10px 0}
+.tscroll table{min-width:640px}
+th,td{border-bottom:1px solid var(--line);padding:9px 10px;text-align:left;vertical-align:top}
+th{font:600 11px/1.3 var(--sans);letter-spacing:.1em;text-transform:uppercase;color:var(--mut);border-bottom:1.5px solid var(--line2)}
+td.mono,.mono{font-family:var(--mono)}
+.chip{display:inline-flex;align-items:center;gap:7px;border-radius:20px;padding:3px 11px;font:600 12px/1.5 var(--sans);white-space:nowrap}
+.chip.sev-high{background:var(--high-bg);color:var(--high)}
+.chip.sev-info{background:var(--info-bg);color:var(--info)}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:14px 0}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.stat .n{font:700 24px/1.1 var(--mono);letter-spacing:-.02em}
+.stat .l{font:600 11px/1.3 var(--sans);letter-spacing:.1em;text-transform:uppercase;color:var(--mut);margin-top:3px}
+.stat.hot .n{color:var(--high)}
+.err{color:var(--bad);font-size:13px}
+.errlist{color:var(--bad);font-size:13px;padding-left:20px}
+.ok{color:var(--ok);background:var(--ok-bg);border-radius:6px;padding:3px 10px;font-weight:600}
+code{background:var(--info-bg);padding:1px 6px;border-radius:5px;font:13px var(--mono)}
 ul{padding-left:20px}li{margin:4px 0}
-</style></head><body><main>
+.pro{background:var(--band);color:var(--band-ink);border-radius:16px;padding:30px 28px;margin-top:44px}
+.pro h2{color:var(--band-ink);margin:0 0 8px}
+.pro .mut2{color:var(--band-mut)}
+.pro .btn{background:var(--acc);color:#fff;margin-top:8px}
+[data-theme="dark"] .pro .btn{color:var(--acc-ink)}
+.pro .fine{font-size:13px;color:var(--band-mut);margin-top:14px}
+footer{max-width:920px;margin:0 auto;padding:0 20px 60px}
+footer p{font-size:13px;color:var(--mut)}
+@media(prefers-reduced-motion:no-preference){
+.reveal{opacity:0;transform:translateY(10px);transition:opacity .3s ease,transform .3s ease}
+.reveal.in{opacity:1;transform:none}
+}
+@media(max-width:600px){.brand .tag{display:none}}
+@media(max-width:700px){
+h1{font-size:30px}
+.stats{grid-template-columns:1fr 1fr}
+.pro{padding:24px 20px}
+}
+</style></head><body>
+<header class="topbar">
+<a class="brand" href="#"><span class="mark">Volt<i>slip</i></span><span class="tag">Refund exception ledger</span></a>
+<button id="themeBtn" aria-pressed="false" aria-label="Toggle dark mode"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1zm0 12.6V2.4a5.6 5.6 0 0 1 0 11.2z"/></svg><span id="themeLbl">Dark</span></button>
+</header>
+<main>
+<p class="eyebrow">CSV exports in &middot; exceptions out</p>
 <h1>Voltslip: refund exception ledger for Shopify stores</h1>
-<p class="mut">Upload the CSV exports you already have - refunds, manager approvals, and support conversations - and Voltslip flags the refunds that need a second look: duplicates on the same order, refunds with no approval, refunds over the approved limit or over the order total, and refunds with no conversation on record.</p>
-<div class="card">
+<p class="lede mut">Upload the CSV exports you already have - refunds, manager approvals, and support conversations - and Voltslip flags the refunds that need a second look: duplicates on the same order, refunds with no approval, refunds over the approved limit or over the order total, and refunds with no conversation on record.</p>
+<div class="card truth">
 <p><b>What it does:</b> reads CSV files you export yourself, applies five deterministic rules, and shows an exception register you can review line by line.</p>
 <p><b>What it does not do:</b> connect to Shopify or any other service, upload your files anywhere, block refunds, or judge whether a refund was right or wrong. A person makes that call. Everything runs in this browser tab; close it and nothing is kept.</p>
 </div>
-<h2>1. Your exports</h2>
+<h2>The five rules</h2>
+<div class="rules">
+<div class="rule"><b><span class="dot dot-high" aria-hidden="true"></span>Duplicate refund</b>Same order refunded more than once inside the duplicate window.</div>
+<div class="rule"><b><span class="dot dot-high" aria-hidden="true"></span>Missing approval</b>Refund at or above the threshold with no approval recorded before it.</div>
+<div class="rule"><b><span class="dot dot-high" aria-hidden="true"></span>Over approved limit</b>Refund larger than the latest approved limit for the order.</div>
+<div class="rule"><b><span class="dot dot-high" aria-hidden="true"></span>Over order total</b>Refunds on an order add up to more than the order total.</div>
+<div class="rule"><b><span class="dot dot-info" aria-hidden="true"></span>No conversation</b>No support conversation on record for the refunded order.</div>
+</div>
+<h2><span class="snum" aria-hidden="true">1</span>Your exports</h2>
 <div class="card">
 <label>Refunds CSV (required)</label>
-<span class="mut" style="font-size:13px">columns: refund_ref, order_id, amount, occurred_at &middot; optional: currency, order_total, issued_by</span>
+<span class="colnote">columns: refund_ref, order_id, amount, occurred_at &middot; optional: currency, order_total, issued_by</span>
 <input type="file" id="fRefunds" accept=".csv,text/csv">
 <label>Approvals CSV (optional)</label>
-<span class="mut" style="font-size:13px">columns: order_id, approved_limit, approved_by, approved_at &middot; optional: approval_ref</span>
+<span class="colnote">columns: order_id, approved_limit, approved_by, approved_at &middot; optional: approval_ref</span>
 <input type="file" id="fApprovals" accept=".csv,text/csv">
 <label>Support conversations CSV (optional)</label>
-<span class="mut" style="font-size:13px">columns: conversation_ref, order_id, channel, started_at &middot; optional: customer_ref</span>
+<span class="colnote">columns: conversation_ref, order_id, channel, started_at &middot; optional: customer_ref</span>
 <input type="file" id="fConvs" accept=".csv,text/csv">
 <label>Approval threshold</label>
-<input type="number" id="threshold" value="25.00" step="0.01" min="0"> <span class="mut" style="font-size:13px">refunds at or above this amount need a prior approval</span><br><br>
-<label>Duplicate window (days)</label>
+<input type="number" id="threshold" value="25.00" step="0.01" min="0"> <span class="mut" style="font-size:13px">refunds at or above this amount need a prior approval</span>
+<label style="margin-top:12px">Duplicate window (days)</label>
 <input type="number" id="windowDays" value="30" step="1" min="1">
-<p style="margin-top:16px"><button id="run" disabled>Run the rules</button>
+<p style="margin-top:18px"><button id="run" disabled>Run the rules</button>
 <button class="ghost" id="sample">Try with sample data</button></p>
 <p class="mut" style="font-size:13px">Sample files: <a href="samples/refunds.csv" download>refunds.csv</a> &middot; <a href="samples/approvals.csv" download>approvals.csv</a> &middot; <a href="samples/conversations.csv" download>conversations.csv</a></p>
 </div>
-<h2>2. Exceptions</h2>
-<div class="card" id="results"><p class="mut">Nothing run yet. Load a refunds CSV and run the rules.</p></div>
+<h2><span class="snum" aria-hidden="true">2</span>Exceptions</h2>
+<div class="card" id="results" aria-live="polite"><p class="mut">Nothing run yet. Load a refunds CSV and run the rules.</p></div>
 <div class="pro">
 <h2>Voltslip Pro &middot; $49 one-time</h2>
-<p>The free page above forgets everything when you close the tab. Pro is a single offline HTML file you keep on your own computer. It adds:</p>
+<p class="mut2">The free page above forgets everything when you close the tab. Pro is a single offline HTML file you keep on your own computer. It adds:</p>
 <ul>
 <li>Saved runs - open the file any time and your last run is still there, stored in your browser only</li>
 <li>Run history - compare this week's exceptions to last week's</li>
 <li>One-click export of the exception register to CSV and JSON for your records or your accountant</li>
 </ul>
-<p>Same engine, same honesty: it reads your CSVs, connects to nothing, and flags exceptions for a person to review.</p>
+<p class="mut2">Same engine, same honesty: it reads your CSVs, connects to nothing, and flags exceptions for a person to review.</p>
 <p><a class="btn" href="https://buy.polar.sh/polar_cl_3YxeqPsC0qjblClw6ZLFwMPl7HDEhBmmmMSrY2qSyw8">Buy Voltslip Pro - $49</a></p>
-<p style="font-size:13px;color:#bcd4c8">One-time purchase. After checkout you get a private download link. Questions: fuseini.metadata@gmail.com</p>
+<p class="fine">One-time purchase. After checkout you get a private download link. Questions: fuseini.metadata@gmail.com</p>
 </div>
-<p class="mut" style="font-size:13px;margin-top:30px">Voltslip reads exported CSVs only. It connects to nothing, uploads nothing, and stores nothing on any server. It does not give accounting or legal advice; it flags records for a person to review.</p>
 </main>
+<footer>
+<p>Voltslip reads exported CSVs only. It connects to nothing, uploads nothing, and stores nothing on any server. It does not give accounting or legal advice; it flags records for a person to review.</p>
+</footer>
 <script src="engine.js"></script>
 <script>
 (function(){
 const $ = id => document.getElementById(id);
+const REDUCED = !matchMedia('(prefers-reduced-motion: no-preference)').matches;
 let files = {};
 function readFile(input){ return new Promise((res,rej)=>{ const f=input.files[0]; if(!f){res(null);return;} const r=new FileReader(); r.onload=()=>res(r.result); r.onerror=rej; r.readAsText(f); }); }
 $('fRefunds').addEventListener('change',()=>{$('run').disabled = !$('fRefunds').files.length;});
 function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
+function countUp(el,target){
+  if(REDUCED||target===0){el.textContent=target;return;}
+  const t0=performance.now(),dur=400;
+  (function tick(t){const p=Math.min(1,(t-t0)/dur);el.textContent=Math.round(target*p);if(p<1)requestAnimationFrame(tick);})(t0);
+}
 function run(rf, ap, cv){
   const cur='USD';
   const threshold=Math.round(parseFloat($('threshold').value||'25')*100);
@@ -85,18 +184,24 @@ function render(out,R,A,C){
   const el=$('results');
   let h='';
   const allErr=[].concat(R.errors.map(e=>'refunds.csv: '+e),A.errors.map(e=>'approvals.csv: '+e),C.errors.map(e=>'conversations.csv: '+e));
-  if(allErr.length){h+='<p class="err">'+allErr.length+' row(s) skipped:</p><ul class="err">'+allErr.slice(0,20).map(e=>'<li>'+esc(e)+'</li>').join('')+'</ul>';}
-  h+='<p>'+R.rows.length+' refunds, '+A.rows.length+' approvals, '+C.rows.length+' conversations read. <b>'+out.length+' exception(s) found.</b></p>';
+  h+='<div class="stats">'
+    +'<div class="stat"><div class="n">'+R.rows.length+'</div><div class="l">Refunds read</div></div>'
+    +'<div class="stat"><div class="n">'+A.rows.length+'</div><div class="l">Approvals</div></div>'
+    +'<div class="stat"><div class="n">'+C.rows.length+'</div><div class="l">Conversations</div></div>'
+    +'<div class="stat'+(out.length?' hot':'')+'"><div class="n" id="excCount">'+out.length+'</div><div class="l">Exceptions</div></div>'
+    +'</div>';
+  if(allErr.length){h+='<p class="err">'+allErr.length+' row(s) skipped:</p><ul class="errlist">'+allErr.slice(0,20).map(e=>'<li>'+esc(e)+'</li>').join('')+'</ul>';}
   if(out.length){
-    h+='<table><tr><th>Rule</th><th>Order</th><th>Refunds</th><th>Amount</th><th>Details</th></tr>';
+    h+='<div class="tscroll"><table><tr><th>Rule</th><th>Order</th><th>Refunds</th><th>Amount</th><th>Details</th></tr>';
     out.forEach(e=>{
       const det=Object.keys(e.details).map(k=>esc(k)+': '+esc(e.details[k])).join('<br>');
-      h+='<tr><td class="sev-'+e.severity+'">'+esc(e.label)+'</td><td>'+esc(e.order_id)+'</td><td>'+e.refund_refs.map(esc).join(', ')+'</td><td>'+esc(Voltslip.fmtMoney(e.amount_cents,e.currency))+'</td><td style="font-size:13px">'+det+'</td></tr>';
+      h+='<tr><td><span class="chip sev-'+e.severity+'"><span class="dot dot-'+e.severity+'" aria-hidden="true"></span>'+esc(e.label)+'</span></td><td class="mono">'+esc(e.order_id)+'</td><td class="mono">'+e.refund_refs.map(esc).join(', ')+'</td><td class="mono">'+esc(Voltslip.fmtMoney(e.amount_cents,e.currency))+'</td><td style="font-size:12px" class="mono">'+det+'</td></tr>';
     });
-    h+='</table>';
-  } else h+='<p class="ok">No exceptions. Every refund matches the rules as configured.</p>';
+    h+='</table></div>';
+  } else h+='<p><span class="ok">No exceptions.</span> Every refund matches the rules as configured.</p>';
   h+='<p class="mut" style="font-size:13px">This register flags records for review. It does not determine that any refund was wrong.</p>';
   el.innerHTML=h;
+  const ec=document.getElementById('excCount'); if(ec) countUp(ec,out.length);
 }
 $('run').addEventListener('click', async ()=>{
   const rf=await readFile($('fRefunds')), ap=await readFile($('fApprovals')), cv=await readFile($('fConvs'));
@@ -107,5 +212,16 @@ $('sample').addEventListener('click', async ()=>{
   try{run(await get('samples/refunds.csv'),await get('samples/approvals.csv'),await get('samples/conversations.csv'));}
   catch(e){$('results').innerHTML='<p class="err">Sample load failed: '+esc(e.message)+'</p>';}
 });
+// theme toggle + scroll entry
+var btn=$('themeBtn'),lbl=$('themeLbl');
+function paint(){var d=document.documentElement.dataset.theme==='dark';btn.setAttribute('aria-pressed',d);lbl.textContent=d?'Light':'Dark';}
+btn.addEventListener('click',function(){var t=document.documentElement.dataset.theme==='dark'?'light':'dark';document.documentElement.dataset.theme=t;try{localStorage.setItem('vs-theme',t);}catch(e){}paint();});
+paint();
+if(!REDUCED&&'IntersectionObserver' in window){
+  var els=document.querySelectorAll('.rule,.card,.pro');
+  els.forEach(function(el){el.classList.add('reveal');});
+  var io=new IntersectionObserver(function(en){en.forEach(function(e){if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target);}});},{rootMargin:'0px 0px -8% 0px'});
+  els.forEach(function(el){io.observe(el);});
+}
 })();
 </script></body></html>

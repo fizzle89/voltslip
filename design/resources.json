@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "product": "Voltslip",
+  "categories": ["full-build","style","components","mobile","navigation","conversion","motion","illustration"],
+  "references": [
+    {"url": "https://styles.refero.design/", "purpose": "precision-dashboard style scouting; cool slate + indigo register language"},
+    {"url": "https://component.gallery/", "purpose": "dense data-table and chip patterns"},
+    {"url": "https://uiable.com/", "purpose": "stat card and register row anatomy"},
+    {"url": "https://cta.gallery/", "purpose": "one primary action per panel"},
+    {"url": "https://navbar.gallery/", "purpose": "slim topbar with theme toggle"},
+    {"url": "https://ui.shadcn.com/", "purpose": "badge and card anatomy adapted to CSS variables"},
+    {"url": "https://motion-primitives.com/", "purpose": "entry and count-up timing reference, vanilla only"}
+  ],
+  "componentChoices": ["custom CSS-var design system (no runtime dependency)","Google Fonts: Inter + IBM Plex Mono","IntersectionObserver scroll-entry + one-shot count-up, prefers-reduced-motion honored","light/dark theme toggle persisted in localStorage"],
+  "reviewedAt": "2026-10-24"
+}

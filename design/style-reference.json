@@ -1,0 +1,26 @@
+{
+  "source": "https://linear.app/ (screenshot captured 2026-10-24, cloud browser)",
+  "extractionMethod": "Agent visual inspection of the reference screenshot. Fuseini's Gemini style-extraction technique could not run: gemini.google.com is signed out in the browser profile and crossing a login wall is out of scope. Same JSON structure as his prompt produces.",
+  "colors": {
+    "background": "#08090A near-black",
+    "surface": "#101216",
+    "border": "rgba(255,255,255,0.08)",
+    "ink": "#F7F8F8",
+    "muted": "#8A8F98",
+    "accent": "#5E6AD2 indigo",
+    "accentSoft": "rgba(94,106,210,0.15)"
+  },
+  "typography": {
+    "display": "geometric sans, 600 weight, -0.02em tracking",
+    "body": "Inter-like 15-16px/1.55",
+    "mono": "IDs, refs and column names in mono chips"
+  },
+  "composition": [
+    "slim topnav: wordmark left, pill action right",
+    "large left-aligned headline with muted subline",
+    "dense register rows with small status dots, never color alone",
+    "12-16px card radius with faint 1px translucent ring"
+  ],
+  "effects": ["subtle radial glow behind hero", "thin translucent borders", "severity dots plus text labels"],
+  "adaptation": "Audit-desk identity: light default cool paper #F6F7F9 with ink #191D24 and indigo #4F46E5; dark theme Linear-like #0A0B0E with #7C83F0; Inter UI, IBM Plex Mono for CSV columns/refs/money, register table with severity chips."
+}
